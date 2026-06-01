@@ -1,0 +1,37 @@
+# --- Build Artifacts & Packages ---
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# --- Maven Wrapper Stuff ---
+.mvn/
+mvnw
+mvnw.cmd
+
+# --- IDEs & System Files ---
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Configuration & Secrets ---
+# Keeps your actual database passwords hidden
+src/main/resources/application.properties
+
+# --- Docker Local Data Volumes ---
+# Crucial if your docker-compose saves state to your local folder
+.docker/
+mysql-data/
+kafka-data/
+redis-data/
+docker-compose.override.yml
+
+# --- Logs ---
+logs/
+*.log

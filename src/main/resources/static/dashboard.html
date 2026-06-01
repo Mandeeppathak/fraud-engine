@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Detection — Live Dashboard</title>
+    <!-- SockJS + STOMP for WebSocket -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0f1e;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            background: #0d1526;
+            border-bottom: 1px solid #1e2d4a;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .header-title { font-size: 18px; font-weight: 600; color: #fff; }
+        .header-sub { font-size: 13px; color: #64748b; margin-top: 2px; }
+        .status-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: #22c55e; display: inline-block;
+            margin-right: 8px; animation: pulse 2s infinite;
+        }
+        .status-dot.offline { background: #ef4444; animation: none; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; } 50% { opacity: 0.4; }
+        }
+        .conn-status { font-size: 13px; color: #94a3b8; display: flex; align-items: center; }
+
+        /* Stats */
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 20px 24px; }
+        .stat-card {
+            background: #0d1526;
+            border: 1px solid #1e2d4a;
+            border-radius: 10px;
+            padding: 16px;
+        }
+        .stat-label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px; }
+        .stat-val { font-size: 28px; font-weight: 600; margin-top: 4px; }
+        .stat-val.green { color: #22c55e; }
+        .stat-val.red { color: #ef4444; }
+        .stat-val.amber { color: #f59e0b; }
+        .stat-val.white { color: #fff; }
+
+        /* Token input */
+        .token-bar {
+            margin: 0 24px 20px;
+            background: #0d1526;
+            border: 1px solid #1e2d4a;
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        .token-bar label { font-size: 13px; color: #94a3b8; white-space: nowrap; }
+        .token-bar input {
+            flex: 1;
+            background: #0a0f1e;
+            border: 1px solid #1e2d4a;
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: #e2e8f0;
+            font-size: 13px;
+            font-family: monospace;
+        }
+        .btn {
+            padding: 8px 18px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: opacity 0.15s;
+        }
+        .btn:hover { opacity: 0.85; }
+        .btn-green { background: #16a34a; color: #fff; }
+        .btn-red { background: #dc2626; color: #fff; }
+        .btn-blue { background: #2563eb; color: #fff; }
+        .btn-gray { background: #334155; color: #e2e8f0; }
+
+        /* Alerts table */
+        .alerts-section { padding: 0 24px 24px; }
+        .section-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .section-title { font-size: 15px; font-weight: 600; color: #fff; }
+        .alert-count {
+            font-size: 12px; background: #1e2d4a; color: #94a3b8;
+            padding: 2px 10px; border-radius: 12px;
+        }
+        .clear-btn { font-size: 12px; color: #64748b; cursor: pointer; }
+        .clear-btn:hover { color: #94a3b8; }
+
+        .alerts-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .alerts-table th {
+            text-align: left;
+            padding: 10px 12px;
+            background: #0d1526;
+            color: #64748b;
+            font-weight: 500;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid #1e2d4a;
+        }
+        .alerts-table td {
+            padding: 12px 12px;
+            border-bottom: 1px solid #0d1526;
+            vertical-align: middle;
+        }
+        .alerts-table tr:hover td { background: #0d1526; }
+
+        /* Score badge */
+        .score-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 42px; height: 26px;
+            border-radius: 6px;
+            font-size: 12px; font-weight: 700;
+        }
+        .score-low { background: #14532d; color: #4ade80; }
+        .score-med { background: #713f12; color: #fbbf24; }
+        .score-high { background: #7f1d1d; color: #f87171; }
+
+        /* Decision badge */
+        .decision-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .d-approved { background: #14532d; color: #4ade80; }
+        .d-flagged { background: #713f12; color: #fbbf24; }
+        .d-blocked { background: #7f1d1d; color: #f87171; }
+
+        .reasons { font-size: 11px; color: #64748b; margin-top: 3px; }
+        .amount { font-weight: 600; color: #e2e8f0; }
+        .txn-id { font-family: monospace; color: #94a3b8; font-size: 12px; }
+        .user-id { color: #60a5fa; }
+        .timestamp { color: #475569; font-size: 12px; }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 60px 24px;
+            color: #475569;
+        }
+        .empty-icon { font-size: 40px; margin-bottom: 12px; }
+        .empty-text { font-size: 14px; }
+
+        /* New row animation */
+        @keyframes slideIn {
+            from { background: #1e3a5f; }
+            to { background: transparent; }
+        }
+        .new-row { animation: slideIn 1.5s ease-out; }
+
+        /* Feedback modal */
+        .modal-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: #0d1526;
+            border: 1px solid #1e2d4a;
+            border-radius: 12px;
+            padding: 24px;
+            width: 420px;
+            max-width: 90vw;
+        }
+        .modal-title { font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 16px; }
+        .modal-field { margin-bottom: 14px; }
+        .modal-field label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; }
+        .modal-field textarea {
+            width: 100%;
+            background: #0a0f1e;
+            border: 1px solid #1e2d4a;
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: #e2e8f0;
+            font-size: 13px;
+            resize: none;
+            height: 80px;
+        }
+        .modal-actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <div>
+        <div class="header-title">🛡️ Fraud Detection — Live Analyst Dashboard</div>
+        <div class="header-sub">Real-time fraud alerts via WebSocket · Fraud Engine v1.0</div>
+    </div>
+    <div class="conn-status">
+        <span class="status-dot" id="dot"></span>
+        <span id="conn-text">Disconnected</span>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="stats">
+    <div class="stat-card">
+        <div class="stat-label">Total Alerts</div>
+        <div class="stat-val white" id="stat-total">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Blocked</div>
+        <div class="stat-val red" id="stat-blocked">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Flagged</div>
+        <div class="stat-val amber" id="stat-flagged">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Avg Risk Score</div>
+        <div class="stat-val green" id="stat-avg">0</div>
+    </div>
+</div>
+
+<!-- Token + Connect bar -->
+<div class="token-bar">
+    <label>JWT Token:</label>
+    <input type="text" id="token-input" placeholder="Paste your Bearer token from POST /api/auth/login here...">
+    <button class="btn btn-green" onclick="connect()">Connect</button>
+    <button class="btn btn-red" onclick="disconnect()">Disconnect</button>
+</div>
+
+<!-- Alerts table -->
+<div class="alerts-section">
+    <div class="section-header">
+        <div style="display:flex;align-items:center;gap:10px">
+            <div class="section-title">Live Alerts</div>
+            <span class="alert-count" id="alert-count">0 alerts</span>
+        </div>
+        <span class="clear-btn" onclick="clearAlerts()">Clear all</span>
+    </div>
+
+    <table class="alerts-table">
+        <thead>
+            <tr>
+                <th>Transaction ID</th>
+                <th>User</th>
+                <th>Amount</th>
+                <th>Risk Score</th>
+                <th>Decision</th>
+                <th>Reasons</th>
+                <th>Time</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="alerts-body">
+            <tr id="empty-row">
+                <td colspan="8">
+                    <div class="empty-state">
+                        <div class="empty-icon">📡</div>
+                        <div class="empty-text">Connect and submit a transaction to see live alerts appear here</div>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- Feedback Modal -->
+<div class="modal-overlay" id="modal">
+    <div class="modal">
+        <div class="modal-title">Submit Analyst Feedback</div>
+        <div style="font-size:13px;color:#94a3b8;margin-bottom:14px">
+            Transaction: <span id="modal-txn-id" style="color:#60a5fa;font-family:monospace"></span>
+        </div>
+        <div class="modal-field">
+            <label>Your assessment:</label>
+            <div style="display:flex;gap:8px;margin-top:4px">
+                <button class="btn btn-red" onclick="setFraud(true)" id="btn-fraud">✓ Confirmed Fraud</button>
+                <button class="btn btn-gray" onclick="setFraud(false)" id="btn-fp">✗ False Positive</button>
+            </div>
+        </div>
+        <div class="modal-field">
+            <label>Notes (optional):</label>
+            <textarea id="modal-notes" placeholder="Add any observations..."></textarea>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-gray" onclick="closeModal()">Cancel</button>
+            <button class="btn btn-blue" onclick="submitFeedback()">Submit Feedback</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let stompClient = null;
+let alerts = [];
+let currentTxnId = null;
+let confirmedFraud = true;
+let totalScore = 0;
+let blockedCount = 0;
+let flaggedCount = 0;
+
+function connect() {
+    const token = document.getElementById('token-input').value.trim();
+    if (!token) { alert('Paste your JWT token first'); return; }
+
+    const socket = new SockJS('http://localhost:8081/ws');
+    stompClient = Stomp.over(socket);
+    stompClient.debug = null; // suppress verbose logs
+
+    stompClient.connect(
+        { 'Authorization': 'Bearer ' + token },
+        function(frame) {
+            setConnected(true);
+            // Subscribe to live fraud alerts
+            stompClient.subscribe('/topic/alerts', function(message) {
+                const alert = JSON.parse(message.body);
+                addAlert(alert);
+            });
+        },
+        function(error) {
+            setConnected(false);
+            console.error('WebSocket error:', error);
+        }
+    );
+}
+
+function disconnect() {
+    if (stompClient) { stompClient.disconnect(); }
+    setConnected(false);
+}
+
+function setConnected(connected) {
+    const dot = document.getElementById('dot');
+    const text = document.getElementById('conn-text');
+    if (connected) {
+        dot.className = 'status-dot';
+        text.textContent = 'Connected — receiving live alerts';
+        text.style.color = '#22c55e';
+    } else {
+        dot.className = 'status-dot offline';
+        text.textContent = 'Disconnected';
+        text.style.color = '#94a3b8';
+    }
+}
+
+function addAlert(data) {
+    // Remove empty state row
+    const emptyRow = document.getElementById('empty-row');
+    if (emptyRow) emptyRow.remove();
+
+    alerts.unshift(data);
+
+    // Update stats
+    totalScore += data.riskScore;
+    if (data.decision === 'BLOCKED') blockedCount++;
+    if (data.decision === 'FLAGGED') flaggedCount++;
+    updateStats();
+
+    // Build table row
+    const tbody = document.getElementById('alerts-body');
+    const tr = document.createElement('tr');
+    tr.className = 'new-row';
+    tr.id = 'row-' + data.transactionId;
+
+    const scoreClass = data.riskScore <= 30 ? 'score-low' :
+                       data.riskScore <= 70 ? 'score-med' : 'score-high';
+    const decisionClass = data.decision === 'APPROVED' ? 'd-approved' :
+                          data.decision === 'FLAGGED'  ? 'd-flagged'  : 'd-blocked';
+
+    const reasons = Array.isArray(data.reasons)
+        ? data.reasons.join(', ')
+        : (data.reasons || '—');
+
+    const time = data.timestamp
+        ? data.timestamp.substring(11, 19)
+        : new Date().toTimeString().substring(0, 8);
+
+    const amount = data.currency
+        ? `${data.currency} ${Number(data.amount).toLocaleString()}`
+        : `₹${Number(data.amount).toLocaleString()}`;
+
+    tr.innerHTML = `
+        <td><span class="txn-id">${data.transactionId}</span></td>
+        <td><span class="user-id">${data.userId}</span></td>
+        <td><span class="amount">${amount}</span></td>
+        <td><span class="score-badge ${scoreClass}">${data.riskScore}</span></td>
+        <td><span class="decision-badge ${decisionClass}">${data.decision}</span></td>
+        <td>
+            <div>${reasons.substring(0, 40)}${reasons.length > 40 ? '...' : ''}</div>
+        </td>
+        <td><span class="timestamp">${time}</span></td>
+        <td>
+            <button class="btn btn-blue" style="font-size:11px;padding:4px 10px"
+                onclick="openModal('${data.transactionId}')">Review</button>
+        </td>
+    `;
+
+    tbody.insertBefore(tr, tbody.firstChild);
+
+    // Keep only last 50 rows
+    const rows = tbody.querySelectorAll('tr');
+    if (rows.length > 50) rows[rows.length - 1].remove();
+}
+
+function updateStats() {
+    document.getElementById('stat-total').textContent = alerts.length;
+    document.getElementById('stat-blocked').textContent = blockedCount;
+    document.getElementById('stat-flagged').textContent = flaggedCount;
+    document.getElementById('stat-avg').textContent =
+        alerts.length > 0 ? Math.round(totalScore / alerts.length) : 0;
+    document.getElementById('alert-count').textContent = alerts.length + ' alert' + (alerts.length !== 1 ? 's' : '');
+}
+
+function clearAlerts() {
+    alerts = []; blockedCount = 0; flaggedCount = 0; totalScore = 0;
+    updateStats();
+    const tbody = document.getElementById('alerts-body');
+    tbody.innerHTML = `<tr id="empty-row"><td colspan="8">
+        <div class="empty-state">
+            <div class="empty-icon">📡</div>
+            <div class="empty-text">Cleared. Submit a transaction to see live alerts.</div>
+        </div></td></tr>`;
+}
+
+function openModal(txnId) {
+    currentTxnId = txnId;
+    document.getElementById('modal-txn-id').textContent = txnId;
+    document.getElementById('modal-notes').value = '';
+    setFraud(true);
+    document.getElementById('modal').classList.add('show');
+}
+
+function closeModal() {
+    document.getElementById('modal').classList.remove('show');
+}
+
+function setFraud(isFraud) {
+    confirmedFraud = isFraud;
+    document.getElementById('btn-fraud').style.opacity = isFraud ? '1' : '0.5';
+    document.getElementById('btn-fp').style.opacity = isFraud ? '0.5' : '1';
+}
+
+async function submitFeedback() {
+    const token = document.getElementById('token-input').value.trim();
+    const notes = document.getElementById('modal-notes').value;
+
+    try {
+        const res = await fetch('http://localhost:8081/api/analyst/feedback', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+                transactionId: currentTxnId,
+                confirmedFraud: confirmedFraud,
+                notes: notes
+            })
+        });
+
+        if (res.ok) {
+            closeModal();
+            // Highlight the reviewed row
+            const row = document.getElementById('row-' + currentTxnId);
+            if (row) {
+                row.style.opacity = '0.5';
+                const actionCell = row.querySelector('button');
+                if (actionCell) actionCell.textContent = confirmedFraud ? '⚠ Fraud' : '✓ Cleared';
+            }
+            alert('Feedback submitted! Rule weights will be updated automatically.');
+        } else {
+            const err = await res.json();
+            alert('Error: ' + (err.error || 'Something went wrong'));
+        }
+    } catch (e) {
+        alert('Could not connect to API: ' + e.message);
+    }
+}
+</script>
+</body>
+</html>
