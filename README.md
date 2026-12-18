@@ -223,3 +223,9 @@ Then check `GET /api/analyst/rule-weights` — the weights will have changed.
 
 **Mandeep Pathak**
 [LinkedIn](https://linkedin.com/in/mandeeppathak) · [GitHub](https://github.com/mandeeppathak)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and contribution
+guidelines. Bug reports and feature requests are welcome through the repository
+issue templates.

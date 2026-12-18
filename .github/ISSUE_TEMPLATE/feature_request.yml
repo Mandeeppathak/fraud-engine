@@ -1,0 +1,19 @@
+name: Feature request
+description: Propose a focused Fraud Engine improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or limitation does this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired API, UI, or infrastructure behavior.
+    validations:
+      required: true
