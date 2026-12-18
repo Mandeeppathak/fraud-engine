@@ -46,6 +46,7 @@ Payment arrives → Kafka → Fraud Scorer (5 signals) → Decision Engine → A
 ### 1. Start all infrastructure with Docker
 
 ```bash
+cp .env.example .env
 docker compose up -d
 ```
 
