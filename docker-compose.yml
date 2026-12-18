@@ -1,9 +1,9 @@
 # ================================================================
 # Fraud Engine Infrastructure
-# Start:  docker-compose up -d
-# Stop:   docker-compose down -v
-# Logs:   docker-compose logs -f kafka
-# Status: docker-compose ps
+# Start:  docker compose up -d
+# Stop:   docker compose down -v
+# Logs:   docker compose logs -f kafka
+# Status: docker compose ps
 # ================================================================
 
 services:

@@ -54,7 +54,7 @@ This starts MySQL, Redis, and Kafka — all configured and ready.
 
 Verify:
 ```bash
-docker-compose ps
+docker compose ps
 # All 3 should show "healthy"
 ```
 
