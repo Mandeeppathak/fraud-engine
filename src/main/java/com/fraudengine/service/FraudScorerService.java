@@ -91,7 +91,8 @@ public class FraudScorerService {
         totalScore += merchantScore;
 
         // Signal 5: New IP / device
-        int ipScore = checkNewIp(event.getUserId(), event.getIpAddress(), reasons);
+        int ipScore = checkNewIp(
+                event.getTransactionId(), event.getUserId(), event.getIpAddress(), reasons);
         totalScore += ipScore;
 
         // Cap score at 100
@@ -167,13 +168,14 @@ public class FraudScorerService {
     }
 
     // ── Signal 5: New IP ──────────────────────────────────────────────────────
-    private int checkNewIp(String userId, String ipAddress, List<String> reasons) {
+    private int checkNewIp(String transactionId, String userId, String ipAddress, List<String> reasons) {
         if (ipAddress == null) return 0;
 
-        // Check how many past transactions used this IP
+        // The current transaction is persisted before its Kafka event is scored.
         long count = transactionRepository
                 .findTop20ByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
+                .filter(t -> !java.util.Objects.equals(transactionId, t.getTransactionId()))
                 .filter(t -> ipAddress.equals(t.getIpAddress()))
                 .count();
 
