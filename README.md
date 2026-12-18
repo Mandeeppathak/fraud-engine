@@ -46,7 +46,8 @@ Payment arrives → Kafka → Fraud Scorer (5 signals) → Decision Engine → A
 ### 1. Start all infrastructure with Docker
 
 ```bash
-docker-compose up -d
+cp .env.example .env
+docker compose up -d
 ```
 
 This starts MySQL, Redis, and Kafka — all configured and ready.
